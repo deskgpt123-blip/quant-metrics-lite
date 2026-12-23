@@ -1,2 +1,60 @@
-# quant-metrics-lite
-Zero-dependency TradingView Strategy Tester CSV parser, Deflated Sharpe Ratio (DSR), Half-Kelly &amp; exact losing-streak probability in pure Python stdlib (MIT)
+# `quant-metrics-lite` — Zero-Dependency Deflated Sharpe Ratio (DSR) & TradingView CSV Parser in Pure Python
+
+Lightweight, single-file **MIT-licensed** Python 3.9+ utility (`0` external dependencies — **no `scipy`, no `numpy`, no `pandas` required**) for quantitative traders and backtest engineers:
+
+1. **`parse_tradingview_trades()`** — Deduplicates TradingView Strategy Tester's 2-row (`Entry long` + `Exit long`) CSV exports into clean 1-row completed trade records.
+2. **`deflated_sharpe_ratio()`** — Computes Bailey & López de Prado's non-normal **Probabilistic Sharpe Ratio (PSR)**, **Deflated Sharpe Ratio (DSR)** across `N` parameter trials, expected noise-maximum hurdle `SR0`, and **Minimum Track Record Length (`MinTRL`)**.
+3. **`losing_streak_prob()`** — Exact Markov-chain probability of hitting `>= k` consecutive losses within `N` trades (not the naive $q^k$ single-window formula).
+4. **`kelly_fraction()`** — Expectancy in $R$, Full Kelly, and Half-Kelly risk fractions.
+
+---
+
+## Install or Copy Single File
+```bash
+pip install git+https://github.com/deskgpt123-blip/quant-metrics-lite.git
+# Or simply drop quant_metrics_lite.py into your project:
+python quant_metrics_lite.py --selftest
+```
+
+## Quick Python Example
+```python
+from quant_metrics_lite import (
+    parse_tradingview_trades,
+    deflated_sharpe_ratio,
+    losing_streak_prob,
+    kelly_fraction,
+)
+
+# 1. Deduplicate a TradingView Strategy Tester "List of Trades" CSV export
+trades = parse_tradingview_trades("tradingview_export.csv")
+pnls = [t["pnl"] for t in trades]
+
+# 2. Check if your Sharpe survives N=50 parameter combinations + fat tails
+audit = deflated_sharpe_ratio(pnls, trials=50)
+print(f"DSR confidence: {audit['dsr']*100:.1f}% | MinTRL: {audit['min_trl']} trades")
+
+# 3. Exact probability of >= 6 consecutive losses within 100 trades at 48% win rate
+print(f"P(>=6 loss streak in 100 trades): {losing_streak_prob(0.48, 6, 100)*100:.1f}%")
+print(kelly_fraction(win_rate=0.48, payoff_ratio=1.9))
+```
+
+---
+
+## Interactive Browser Calculators (Free · Zero Tracking)
+Prefer instant visual calculators in your browser?
+- **[Position Size, Kelly & Streak Calculator](https://deskgpt123-blip.github.io/quant-risk-calculator/)**
+- **[Backtest Overfitting & Deflated Sharpe (DSR) Calculator](https://deskgpt123-blip.github.io/quant-risk-calculator/backtest-sanity/)**
+- **[Prop-Firm Challenge Pass Probability & Optimal Sizing Simulator](https://deskgpt123-blip.github.io/quant-risk-calculator/prop-firm-challenge/)**
+- **[Drawdown Recovery & Risk-of-Ruin Monte Carlo](https://deskgpt123-blip.github.io/quant-risk-calculator/drawdown-recovery/)**
+- **[Crypto Futures Liquidation & Max Safe Leverage](https://deskgpt123-blip.github.io/quant-risk-calculator/liquidation-price/)**
+- **[Perpetual Funding Rate & Cash-and-Carry APR Calculator](https://deskgpt123-blip.github.io/quant-risk-calculator/funding-fee-apr/)**
+
+## Need Full Offline HTML Audit Reports, SVG Curves & Monte Carlo Stress Suites?
+If you want complete offline HTML report generators (EN/KO, zero `pip install`, UTF-8/CP949 CSV auto-detection):
+- **[Free Starter CLI + Formula Cheat Sheet ($0+)](https://desksage.gumroad.com/l/quant-starter-cli)**
+- **[Backtest Guard Kit v1.0 ($19)](https://desksage.gumroad.com/l/backtest-overfit-guard)** — DSR + `+0..+40 bps` slippage stress matrix + top-winner removal + 70/30 OOS decay + perturbed block Monte Carlo + `ohlcv_clean.py` historical candle cleaner ([Live Sample Report](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-overfit-report.html))
+- **[QuantTrade Audit Kit v1.1 ($19)](https://desksage.gumroad.com/l/quanttrade-audit-kit)** — Realized trade journal HTML report with equity/underwater curves, monthly/weekday/symbol attribution & P95/P99 tail drawdown ([Live Sample Report](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-report.html))
+- **[PropFirm Guard Kit v1.0 ($19)](https://desksage.gumroad.com/l/prop-firm-challenge-kit)** — FTMO / Topstep / Apex static, EOD & intraday trailing drawdown Monte Carlo + optimal risk-$EV curve + consistency rule auditor ([Live Sample Report](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-prop-report.html))
+- **[3-in-1 Quant Trader Complete Audit Suite ($29 — Save $28)](https://desksage.gumroad.com/l/quant-complete-audit-suite)** — All 3 kits above in one bundle.
+
+Educational quantitative analytics only — not financial advice.

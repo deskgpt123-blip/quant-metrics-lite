@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant-metrics-lite"
+version = "0.1.0"
+description = "Zero-dependency TradingView Strategy Tester CSV parser, Deflated Sharpe Ratio (DSR), Kelly fraction, and exact losing-streak probability in pure Python stdlib."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "DeskSage"}]
+keywords = ["quant", "tradingview", "deflated-sharpe-ratio", "backtesting", "kelly-criterion", "prop-firm", "risk-of-ruin"]
+
+[tool.setuptools]
+py-modules = ["quant_metrics_lite"]
