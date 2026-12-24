@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-quant_metrics_lite — Zero-Dependency Quantitative Risk & Overfitting Primitives
-===============================================================================
-MIT-licensed single-file Python 3.9+ stdlib micro-library:
+quant_metrics_lite — Zero-Dependency Quantitative Risk, Prop-Firm & OHLCV Primitives
+====================================================================================
+MIT-licensed single-file Python 3.9+ stdlib micro-library (`pip install quant-metrics-lite`):
   - parse_tradingview_trades(): Deduplicate TradingView Strategy Tester 2-row
     Entry/Exit CSV exports into clean 1-row completed trade dicts.
   - deflated_sharpe_ratio(): Bailey & López de Prado Probabilistic Sharpe (PSR),
@@ -12,10 +12,14 @@ MIT-licensed single-file Python 3.9+ stdlib micro-library:
   - losing_streak_prob(): Exact Markov-chain probability of >= k consecutive
     losses anywhere within N trades.
   - kelly_fraction(): Full & Half-Kelly optimal risk fraction.
+  - prop_firm_pass_ev(): Monte Carlo Prop-Firm evaluation pass rate & Net Dollar EV
+    under Static (FTMO), EOD Trailing (Topstep), or Intraday Trailing (Apex) drawdown.
+  - audit_ohlcv_hygiene(): Detect duplicate bars, out-of-order timestamps, inverted
+    High/Low envelopes, non-positive prices, and MAD flash-wick spikes in OHLCV data.
 
 Companion Free Web Calculators & Pro Offline HTML Report Suites:
-  - 6 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
-  - Pro Offline HTML Suites: https://desksage.gumroad.com
+  - 7 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
+  - Pro Offline HTML Suites ($0–$29): https://desksage.gumroad.com
 """
 from __future__ import annotations
 
@@ -23,12 +27,14 @@ import csv
 import io
 import json
 import math
+import random
 import re
+import statistics
 import sys
 from pathlib import Path
 from typing import Iterable, Sequence
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "norm_cdf",
     "norm_ppf",
@@ -36,6 +42,9 @@ __all__ = [
     "losing_streak_prob",
     "kelly_fraction",
     "parse_tradingview_trades",
+    "prop_firm_pass_ev",
+    "audit_ohlcv_hygiene",
+    "main",
 ]
 
 EULER_GAMMA = 0.5772156649015329
@@ -160,7 +169,89 @@ def kelly_fraction(win_rate: float, payoff_ratio: float) -> dict[str, float]:
     }
 
 
-def _num(s: str) -> float:
+def prop_firm_pass_ev(
+    win_rate: float,
+    payoff_ratio: float,
+    risk_pct: float = 0.8,
+    target_pct: float = 8.0,
+    max_dd_pct: float = 8.0,
+    daily_dd_pct: float = 4.0,
+    dd_mode: str = "static",
+    trades_per_day: int = 2,
+    max_trades: int = 160,
+    challenge_fee_usd: float = 155.0,
+    first_payout_usd: float = 1600.0,
+    runs: int = 1500,
+    seed: int = 42,
+) -> dict[str, float | int | str]:
+    """
+    Simulate Prop-Firm evaluation pass probability and Net Expected Dollar Value ($ EV)
+    across `static` (FTMO-style), `eod_trailing` (Topstep-style), or `intraday_trailing`
+    (Apex-style high-water-mark unrealized excursion) drawdown rules.
+    """
+    if dd_mode not in ("static", "eod_trailing", "intraday_trailing"):
+        raise ValueError("dd_mode must be 'static', 'eod_trailing', or 'intraday_trailing'.")
+    rng = random.Random(seed)
+    passed = 0
+    daily_breach = 0
+    max_breach = 0
+    trades_per_day = max(1, int(trades_per_day))
+    runs = max(100, int(runs))
+
+    for _ in range(runs):
+        eq = 100.0
+        hwm = 100.0
+        floor = 100.0 - max_dd_pct
+        day_start = 100.0
+        t = 0
+        done = False
+        while t < max_trades and not done:
+            day_start = eq
+            for _ in range(trades_per_day):
+                if t >= max_trades:
+                    break
+                t += 1
+                win = rng.random() < win_rate
+                if dd_mode == "intraday_trailing":
+                    # Unrealized MFE spikes high-water mark before pullback/close
+                    mfe_r = (payoff_ratio + rng.uniform(0.15, 0.55)) if win else rng.uniform(0.20, 0.85)
+                    intrabar_peak = eq + risk_pct * mfe_r
+                    if intrabar_peak > hwm:
+                        hwm = intrabar_peak
+                        floor = min(100.0, hwm - max_dd_pct)
+                pnl_pct = risk_pct * payoff_ratio if win else -risk_pct
+                eq += pnl_pct
+                if eq - day_start <= -daily_dd_pct:
+                    daily_breach += 1
+                    done = True
+                    break
+                if eq <= floor:
+                    max_breach += 1
+                    done = True
+                    break
+                if eq >= 100.0 + target_pct:
+                    passed += 1
+                    done = True
+                    break
+            if not done and dd_mode == "eod_trailing" and eq > hwm:
+                hwm = eq
+                floor = min(100.0, hwm - max_dd_pct)
+
+    pass_rate = passed / runs
+    net_ev = pass_rate * first_payout_usd - (1.0 - pass_rate) * challenge_fee_usd
+    return {
+        "dd_mode": dd_mode,
+        "risk_pct": round(risk_pct, 4),
+        "pass_rate": round(pass_rate, 4),
+        "daily_breach_rate": round(daily_breach / runs, 4),
+        "max_dd_breach_rate": round(max_breach / runs, 4),
+        "timeout_rate": round(max(0.0, 1.0 - (passed + daily_breach + max_breach) / runs), 4),
+        "net_ev_usd": round(net_ev, 2),
+        "runs": runs,
+    }
+
+
+def _num(s: object) -> float:
     c = re.sub(r"[$€£₩%\s,]", "", str(s or "").strip())
     if c.startswith("(") and c.endswith(")"):
         c = "-" + c[1:-1]
@@ -186,7 +277,7 @@ def parse_tradingview_trades(csv_source: str | Path | Iterable[str]) -> list[dic
 
     by_id: dict[str, dict] = {}
     out: list[dict] = []
-    has_tv_pairs = any("type" in {k.lower() for k in r} for r in rows[:5])
+    has_tv_pairs = any("type" in {k.lower() for k in r if k} for r in rows[:5])
 
     for idx, raw in enumerate(rows, 1):
         low = {str(k).strip().lower(): str(v).strip() for k, v in raw.items() if k is not None}
@@ -232,6 +323,72 @@ def parse_tradingview_trades(csv_source: str | Path | Iterable[str]) -> list[dic
     return out
 
 
+def audit_ohlcv_hygiene(candles: str | Path | Sequence[dict]) -> dict[str, int | float | bool]:
+    """
+    Audit OHLCV candle records (CSV path/string or sequence of dicts) for common backtest-corrupting
+    defects: duplicate timestamps, out-of-order bars, inverted High < Low envelopes, non-positive prices,
+    negative volume, and flash-wick bad ticks (range > 10x median range).
+    """
+    if isinstance(candles, Path) or (isinstance(candles, str) and "\n" not in candles and Path(candles).is_file()):
+        raw_rows = list(csv.DictReader(io.StringIO(Path(candles).read_text(encoding="utf-8-sig").strip())))
+    elif isinstance(candles, str):
+        raw_rows = list(csv.DictReader(io.StringIO(candles.strip())))
+    else:
+        raw_rows = [dict(r) for r in candles]
+
+    dups = 0
+    out_of_order = 0
+    inverted_hl = 0
+    bad_price = 0
+    neg_vol = 0
+    ranges: list[float] = []
+    seen_ts: set[str] = set()
+    prev_ts = ""
+
+    for r in raw_rows:
+        low = {str(k).strip().lower(): v for k, v in r.items() if k is not None}
+        ts = str(low.get("timestamp") or low.get("time") or low.get("date") or "").strip()
+        o = _num(low.get("open", 0))
+        h = _num(low.get("high", 0))
+        l_px = _num(low.get("low", 0))
+        c = _num(low.get("close", 0))
+        v = _num(low.get("volume", 0))
+
+        if ts:
+            if ts in seen_ts:
+                dups += 1
+            seen_ts.add(ts)
+            if prev_ts and ts < prev_ts:
+                out_of_order += 1
+            prev_ts = ts
+        if min(o, h, l_px, c) <= 0:
+            bad_price += 1
+        if h < l_px or h < max(o, c) or l_px > min(o, c):
+            inverted_hl += 1
+        if v < 0:
+            neg_vol += 1
+        if c > 0 and h >= l_px:
+            ranges.append((h - l_px) / c)
+
+    flash_wicks = 0
+    if len(ranges) >= 5:
+        med_r = max(1e-9, statistics.median(ranges))
+        flash_wicks = sum(1 for r_pct in ranges if r_pct > med_r * 10.0 and r_pct > 0.05)
+
+    total_issues = dups + out_of_order + inverted_hl + bad_price + neg_vol + flash_wicks
+    return {
+        "rows_checked": len(raw_rows),
+        "clean": total_issues == 0,
+        "total_issues": total_issues,
+        "duplicate_timestamps": dups,
+        "out_of_order_bars": out_of_order,
+        "inverted_high_low": inverted_hl,
+        "non_positive_prices": bad_price,
+        "negative_volume": neg_vol,
+        "flash_wick_outliers": flash_wicks,
+    }
+
+
 def _selftest() -> int:
     assert abs(norm_cdf(norm_ppf(0.975)) - 0.975) < 1e-7
     sample_tv = (
@@ -250,14 +407,36 @@ def _selftest() -> int:
     assert 0.90 < p5 < 0.95
     kf = kelly_fraction(0.5, 2.0)
     assert abs(kf["full_kelly"] - 0.25) < 1e-6
+    ev_static = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="static", runs=600)
+    ev_intra = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="intraday_trailing", runs=600)
+    assert ev_static["pass_rate"] > ev_intra["pass_rate"]
+    hyg = audit_ohlcv_hygiene(
+        "timestamp,open,high,low,close,volume\n"
+        "2026-10-01T00:00,100,101,99,100.5,10\n"
+        "2026-10-01T00:00,100,98,102,100.5,10\n"
+    )
+    assert not hyg["clean"] and hyg["duplicate_timestamps"] == 1 and hyg["inverted_high_low"] == 1
     print(f"SELFTEST OK — quant_metrics_lite v{__version__}")
     return 0
 
 
-if __name__ == "__main__":
-    if "--selftest" in sys.argv or len(sys.argv) == 1:
-        raise SystemExit(_selftest())
-    p = Path(sys.argv[1])
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args or "--selftest" in args:
+        return _selftest()
+    p = Path(args[0])
+    trials = int(args[1]) if len(args) > 1 else 25
     tr = parse_tradingview_trades(p)
-    res = deflated_sharpe_ratio([t["pnl"] for t in tr], trials=int(sys.argv[2]) if len(sys.argv) > 2 else 20)
-    print(json.dumps({"trades_parsed": len(tr), **res}, indent=2))
+    res = deflated_sharpe_ratio([t["pnl"] for t in tr], trials=trials)
+    out = {
+        "trades_parsed": len(tr),
+        **res,
+        "free_web_calculators": "https://deskgpt123-blip.github.io/quant-risk-calculator/",
+        "pro_offline_html_suites": "https://desksage.gumroad.com/l/quant-complete-audit-suite",
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

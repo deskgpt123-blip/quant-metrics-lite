@@ -4,13 +4,51 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quant-metrics-lite"
-version = "0.1.0"
-description = "Zero-dependency TradingView Strategy Tester CSV parser, Deflated Sharpe Ratio (DSR), Kelly fraction, and exact losing-streak probability in pure Python stdlib."
+version = "0.2.0"
+description = "Zero-dependency TradingView CSV parser, Deflated Sharpe Ratio (DSR), Prop-Firm trailing drawdown EV simulator, OHLCV hygiene check & Kelly sizing in pure Python stdlib."
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [{name = "DeskSage"}]
-keywords = ["quant", "tradingview", "deflated-sharpe-ratio", "backtesting", "kelly-criterion", "prop-firm", "risk-of-ruin"]
+keywords = [
+    "quant",
+    "tradingview",
+    "deflated-sharpe-ratio",
+    "backtesting",
+    "kelly-criterion",
+    "prop-firm",
+    "ftmo",
+    "ohlcv",
+    "risk-of-ruin",
+    "algorithmic-trading",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
+
+[project.urls]
+Homepage = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+"7 Free Quant Calculators" = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+"CSV Browser Auditor" = "https://deskgpt123-blip.github.io/quant-risk-calculator/csv-audit-guide/"
+"Pro Offline HTML Audit Suites" = "https://desksage.gumroad.com/l/quant-complete-audit-suite"
+"Free Starter CLI ($0+)" = "https://desksage.gumroad.com/l/quant-starter-cli"
+Repository = "https://github.com/deskgpt123-blip/quant-metrics-lite"
+
+[project.scripts]
+quant-metrics-lite = "quant_metrics_lite:main"
 
 [tool.setuptools]
 py-modules = ["quant_metrics_lite"]
