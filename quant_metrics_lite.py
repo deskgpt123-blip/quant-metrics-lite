@@ -16,10 +16,16 @@ MIT-licensed single-file Python 3.9+ stdlib micro-library (`pip install quant-me
     under Static (FTMO), EOD Trailing (Topstep), or Intraday Trailing (Apex) drawdown.
   - audit_ohlcv_hygiene(): Detect duplicate bars, out-of-order timestamps, inverted
     High/Low envelopes, non-positive prices, and MAD flash-wick spikes in OHLCV data.
+  - funding_carry_apr(): Delta-neutral Spot+Perp cash-and-carry & directional perp
+    funding cashflow, 4-leg fee breakeven holding days, net APR & liquidation buffer.
+  - slippage_breakeven_bps(): Execution cost stress matrix (+0..+40 bps) and exact
+    break-even extra round-trip slippage in basis points.
+  - portfolio_kelly_allocation(): Multi-strategy correlation-adjusted Half-Kelly
+    sizing and diversification Sharpe multiplier.
 
 Companion Free Web Calculators & Pro Offline HTML Report Suites:
-  - 7 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
-  - Pro Offline HTML Suites ($0–$29): https://desksage.gumroad.com
+  - 8 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
+  - Pro Offline HTML Suites ($0–$29 · 20% off code QUANT20): https://desksage.gumroad.com
 """
 from __future__ import annotations
 
@@ -34,7 +40,7 @@ import sys
 from pathlib import Path
 from typing import Iterable, Sequence
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = [
     "norm_cdf",
     "norm_ppf",
@@ -44,6 +50,9 @@ __all__ = [
     "parse_tradingview_trades",
     "prop_firm_pass_ev",
     "audit_ohlcv_hygiene",
+    "funding_carry_apr",
+    "slippage_breakeven_bps",
+    "portfolio_kelly_allocation",
     "main",
 ]
 
@@ -389,6 +398,154 @@ def audit_ohlcv_hygiene(candles: str | Path | Sequence[dict]) -> dict[str, int |
     }
 
 
+def funding_carry_apr(
+    funding_rate: float,
+    interval_hours: float = 8.0,
+    notional_usd: float = 10000.0,
+    perp_leverage: float = 2.0,
+    holding_days: float = 14.0,
+    perp_one_way_fee_pct: float = 0.04,
+    spot_one_way_fee_pct: float = 0.10,
+    mode: str = "carry",
+    mmr_pct: float = 0.5,
+) -> dict[str, float | int | str | None]:
+    """
+    Compute exact perpetual funding cashflow, 4-leg Spot+Perp round-trip fee drag,
+    breakeven holding days (or directional breakeven price move %), annualized Net APR
+    on deployed capital, and isolated short-leg liquidation rally buffer %.
+
+    Note: `funding_rate` is decimal per interval (e.g., 0.0001 for +0.01% per 8h).
+    When `funding_rate > 0`, longs pay shorts (`carry` and `short` receive funding).
+    """
+    if mode not in ("carry", "long", "short"):
+        raise ValueError("mode must be 'carry', 'long', or 'short'.")
+    if interval_hours <= 0 or notional_usd <= 0 or perp_leverage <= 0 or holding_days <= 0:
+        raise ValueError("interval_hours, notional_usd, perp_leverage, and holding_days must be positive.")
+
+    per_day = 24.0 / float(interval_hours)
+    settlements = holding_days * per_day
+    sign = -1.0 if mode == "long" else 1.0
+    perp_margin = notional_usd / perp_leverage
+    deployed_capital = (notional_usd + perp_margin) if mode == "carry" else perp_margin
+
+    fund_per_day = sign * float(funding_rate) * per_day * notional_usd
+    fund_total = sign * float(funding_rate) * settlements * notional_usd
+    pfee = max(0.0, float(perp_one_way_fee_pct)) / 100.0
+    sfee = max(0.0, float(spot_one_way_fee_pct)) / 100.0
+    fee_total = notional_usd * (2.0 * pfee + 2.0 * sfee) if mode == "carry" else notional_usd * (2.0 * pfee)
+    net_usd = fund_total - fee_total
+
+    gross_apr_notional = sign * float(funding_rate) * per_day * 365.0 * 100.0
+    gross_apr_capital = (fund_per_day * 365.0 / deployed_capital) * 100.0
+    net_apr_capital = ((net_usd / holding_days) * 365.0 / deployed_capital) * 100.0
+
+    mmr = max(0.0, float(mmr_pct)) / 100.0
+    short_liq_rally_pct = max(0.0, ((1.0 + 1.0 / perp_leverage) / (1.0 + mmr) - 1.0) * 100.0)
+
+    breakeven_days = round(fee_total / fund_per_day, 3) if fund_per_day > 0 else None
+    breakeven_move_pct = round(max(0.0, -net_usd / notional_usd) * 100.0, 4) if mode != "carry" else 0.0
+
+    return {
+        "mode": mode,
+        "interval_hours": round(float(interval_hours), 3),
+        "settlements_per_day": round(per_day, 2),
+        "deployed_capital_usd": round(deployed_capital, 2),
+        "gross_apr_notional_pct": round(gross_apr_notional, 3),
+        "gross_apr_capital_pct": round(gross_apr_capital, 3),
+        "funding_cashflow_usd": round(fund_total, 2),
+        "round_trip_fees_usd": round(fee_total, 2),
+        "round_trip_fees_bps": round((fee_total / notional_usd) * 10000.0, 2),
+        "net_cashflow_usd": round(net_usd, 2),
+        "net_apr_capital_pct": round(net_apr_capital, 3),
+        "breakeven_holding_days": breakeven_days,
+        "breakeven_price_move_pct": breakeven_move_pct,
+        "short_liquidation_rally_pct": round(short_liq_rally_pct, 2),
+    }
+
+
+def slippage_breakeven_bps(
+    pnls: Sequence[float],
+    avg_notional_usd: float = 4000.0,
+    stress_bps: Sequence[float] = (0.0, 5.0, 10.0, 20.0, 40.0),
+) -> dict[str, object]:
+    """
+    Stress-test realized trade PnLs (in USD) across extra execution slippage/fee tiers
+    and compute exact break-even extra round-trip cost in basis points.
+    """
+    vals = [float(x) for x in pnls]
+    n = len(vals)
+    if n == 0 or avg_notional_usd <= 0:
+        raise ValueError("Need >= 1 trade PnL and positive avg_notional_usd.")
+    net = sum(vals)
+    be_bps = (net / (n * float(avg_notional_usd))) * 10000.0
+    matrix = []
+    for bps in stress_bps:
+        drag = float(avg_notional_usd) * (float(bps) / 10000.0)
+        adj = [x - drag for x in vals]
+        gp = sum(x for x in adj if x > 0)
+        gl = abs(sum(x for x in adj if x <= 0))
+        matrix.append({
+            "extra_bps": float(bps),
+            "net_pnl": round(sum(adj), 2),
+            "profit_factor": round(gp / gl, 4) if gl > 0 else (99.9 if gp > 0 else 0.0),
+            "win_rate": round(sum(1 for x in adj if x > 0) / n, 4),
+        })
+    return {
+        "trades": n,
+        "avg_notional_usd": round(float(avg_notional_usd), 2),
+        "breakeven_extra_bps": round(be_bps, 2),
+        "survives_10bps": be_bps > 10.0,
+        "stress_matrix": matrix,
+    }
+
+
+def portfolio_kelly_allocation(
+    strategies: Sequence[dict],
+    avg_correlation: float = 0.25,
+) -> dict[str, object]:
+    """
+    Compute correlation-penalized multi-strategy Half-Kelly risk allocations and
+    portfolio diversification Sharpe multiplier across M strategies.
+    Each strategy dict accepts `name` (optional), `win_rate` (0..1), and `payoff_ratio` (>0).
+    """
+    m = len(strategies)
+    if m < 1:
+        raise ValueError("Need at least 1 strategy.")
+    rho = min(0.98, max(-1.0 / max(1, m - 1) + 0.02 if m > 1 else 0.0, float(avg_correlation)))
+    # Variance of equal-risk sum scales by M * (1 + (M - 1)*rho); portfolio Sharpe boost = sqrt(M / (1 + (M - 1)*rho))
+    denom = 1.0 + (m - 1) * rho
+    sharpe_mult = math.sqrt(m / max(1e-6, denom))
+    # Continuous multi-asset Kelly scales inverse to correlation sum 1 / (1 + (M - 1)*rho) for positive rho
+    corr_scale = 1.0 / max(0.35, denom)
+
+    allocs = []
+    raw_hk_sum = 0.0
+    for idx, st in enumerate(strategies, 1):
+        wr = float(st["win_rate"])
+        rr = float(st["payoff_ratio"])
+        kf = kelly_fraction(wr, rr)
+        adj_hk = kf["half_kelly"] * corr_scale
+        raw_hk_sum += max(0.0, kf["half_kelly"])
+        allocs.append({
+            "name": str(st.get("name") or f"Strategy_{idx}"),
+            "expectancy_r": kf["expectancy_r"],
+            "standalone_half_kelly_pct": round(kf["half_kelly"] * 100.0, 2),
+            "portfolio_half_kelly_pct": round(adj_hk * 100.0, 2),
+        })
+    for a in allocs:
+        a["capital_weight_pct"] = round(
+            (a["standalone_half_kelly_pct"] / (raw_hk_sum * 100.0) * 100.0) if raw_hk_sum > 0 else (100.0 / m),
+            2,
+        )
+    return {
+        "strategy_count": m,
+        "avg_correlation": round(rho, 4),
+        "diversification_sharpe_multiplier": round(sharpe_mult, 4),
+        "correlation_kelly_scale": round(corr_scale, 4),
+        "allocations": allocs,
+    }
+
+
 def _selftest() -> int:
     assert abs(norm_cdf(norm_ppf(0.975)) - 0.975) < 1e-7
     sample_tv = (
@@ -416,6 +573,15 @@ def _selftest() -> int:
         "2026-10-01T00:00,100,98,102,100.5,10\n"
     )
     assert not hyg["clean"] and hyg["duplicate_timestamps"] == 1 and hyg["inverted_high_low"] == 1
+    carry = funding_carry_apr(0.0003, interval_hours=8.0, notional_usd=10000.0, perp_leverage=2.0, holding_days=21.0)
+    assert carry["deployed_capital_usd"] == 15000.0 and carry["net_apr_capital_pct"] > 10.0 and carry["breakeven_holding_days"] < 5.0
+    sb = slippage_breakeven_bps([80.0, -40.0, 60.0, -30.0, 50.0], avg_notional_usd=4000.0)
+    assert abs(sb["breakeven_extra_bps"] - 60.0) < 1e-6 and sb["survives_10bps"] is True
+    pk = portfolio_kelly_allocation(
+        [{"name": "Trend", "win_rate": 0.45, "payoff_ratio": 2.2}, {"name": "Carry", "win_rate": 0.62, "payoff_ratio": 1.3}],
+        avg_correlation=0.10,
+    )
+    assert pk["diversification_sharpe_multiplier"] > 1.30 and len(pk["allocations"]) == 2
     print(f"SELFTEST OK — quant_metrics_lite v{__version__}")
     return 0
 
