@@ -4,51 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quant-metrics-lite"
-version = "0.3.0"
-description = "Zero-dependency TradingView CSV parser, Deflated Sharpe Ratio (DSR), Crypto Funding Carry APR, Prop-Firm trailing drawdown EV, Portfolio Kelly & OHLCV hygiene in pure Python stdlib."
+version = "0.4.0"
+description = "Zero-dependency TradingView CSV parser, Deflated Sharpe (DSR), Multi-Bot Crash-Correlation Kelly, Crypto Funding Carry APR, Walk-Forward Efficiency & OHLCV hygiene in pure Python stdlib."
 readme = "README.md"
-requires-python = ">=3.9"
 license = {text = "MIT"}
+requires-python = ">=3.9"
 authors = [{name = "DeskSage"}]
-keywords = [
-    "quant",
-    "tradingview",
-    "deflated-sharpe-ratio",
-    "backtesting",
-    "kelly-criterion",
-    "prop-firm",
-    "ftmo",
-    "ohlcv",
-    "risk-of-ruin",
-    "algorithmic-trading",
-]
-classifiers = [
-    "Development Status :: 5 - Production/Stable",
-    "Intended Audience :: Developers",
-    "Intended Audience :: Financial and Insurance Industry",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Topic :: Office/Business :: Financial :: Investment",
-    "Topic :: Scientific/Engineering :: Mathematics",
-]
-
-[project.urls]
-Homepage = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
-"8 Free Quant Calculators" = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
-"CSV Browser Auditor" = "https://deskgpt123-blip.github.io/quant-risk-calculator/csv-audit-guide/"
-"Pro HTML Suites (20% Off)" = "https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20"
-"Free Starter CLI ($0+)" = "https://desksage.gumroad.com/l/quant-starter-cli"
-Repository = "https://github.com/deskgpt123-blip/quant-metrics-lite"
+keywords = ["quant", "tradingview", "deflated-sharpe-ratio", "backtesting", "kelly-criterion", "prop-firm", "ftmo", "ohlcv", "funding-rate", "crypto-arbitrage", "portfolio-optimization"]
 
 [project.scripts]
 quant-metrics-lite = "quant_metrics_lite:main"
 
-[tool.setuptools]
-py-modules = ["quant_metrics_lite"]
+[project.urls]
+Homepage = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+"9 Free Quant Calculators" = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+"CSV Browser Auditor" = "https://deskgpt123-blip.github.io/quant-risk-calculator/csv-audit-guide/"
+"4-in-1 Pro Suites (20% Off)" = "https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20"
+"Free Starter + Pine HUD" = "https://desksage.gumroad.com/l/quant-starter-cli"
+Repository = "https://github.com/deskgpt123-blip/quant-metrics-lite"

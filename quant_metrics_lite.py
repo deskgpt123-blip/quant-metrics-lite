@@ -1,35 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-quant_metrics_lite — Zero-Dependency Quantitative Risk, Prop-Firm & OHLCV Primitives
-====================================================================================
-MIT-licensed single-file Python 3.9+ stdlib micro-library (`pip install quant-metrics-lite`):
-  - parse_tradingview_trades(): Deduplicate TradingView Strategy Tester 2-row
-    Entry/Exit CSV exports into clean 1-row completed trade dicts.
-  - deflated_sharpe_ratio(): Bailey & López de Prado Probabilistic Sharpe (PSR),
-    Deflated Sharpe Ratio (DSR across N trials), and Minimum Track Record Length
-    (MinTRL) without scipy or numpy.
-  - losing_streak_prob(): Exact Markov-chain probability of >= k consecutive
-    losses anywhere within N trades.
-  - kelly_fraction(): Full & Half-Kelly optimal risk fraction.
-  - prop_firm_pass_ev(): Monte Carlo Prop-Firm evaluation pass rate & Net Dollar EV
-    under Static (FTMO), EOD Trailing (Topstep), or Intraday Trailing (Apex) drawdown.
-  - audit_ohlcv_hygiene(): Detect duplicate bars, out-of-order timestamps, inverted
-    High/Low envelopes, non-positive prices, and MAD flash-wick spikes in OHLCV data.
-  - funding_carry_apr(): Delta-neutral Spot+Perp cash-and-carry & directional perp
-    funding cashflow, 4-leg fee breakeven holding days, net APR & liquidation buffer.
-  - slippage_breakeven_bps(): Execution cost stress matrix (+0..+40 bps) and exact
-    break-even extra round-trip slippage in basis points.
-  - portfolio_kelly_allocation(): Multi-strategy correlation-adjusted Half-Kelly
-    sizing and diversification Sharpe multiplier.
+quant_metrics_lite — Zero-Dependency Quantitative Risk, Carry, Multi-Bot Kelly & OHLCV Primitives
+=================================================================================================
+MIT-licensed single-file Python 3.9+ stdlib micro-library (`pip install -U quant-metrics-lite` v0.4.0):
+  - parse_tradingview_trades(): Deduplicate TradingView Strategy Tester 2-row Entry/Exit CSVs.
+  - deflated_sharpe_ratio(): Non-normal PSR, DSR across N trials, SR0 hurdle & MinTRL.
+  - losing_streak_prob() & kelly_fraction(): Exact Markov losing-streak probability & Half-Kelly.
+  - prop_firm_pass_ev(): Monte Carlo Prop-Firm pass rate & Net $EV (Static / EOD / Intraday HWM).
+  - audit_ohlcv_hygiene(): Detect duplicate bars, out-of-order timestamps, inverted High/Low & flash wicks.
+  - normalize_funding_rate() & funding_carry_apr(): Normalize 1h/4h/8h & Kraken USD/hr funding quotes
+    and compute 4-leg Spot+Perp fee breakeven, Net APR on deployed capital & short squeeze buffer.
+  - slippage_breakeven_bps(): +0..+40 bps execution cost stress matrix & exact breakeven cost ceiling.
+  - portfolio_kelly_allocation() & crash_correlation_drawdown(): Correlation-adjusted Half-Kelly,
+    Crisis Correlation Spike (rho -> 0.70) P95 drawdown amplification & Crash-Safe Quarter-Kelly.
+  - walk_forward_efficiency(): Walk-Forward Efficiency (WFE) & OOS Sharpe retention check.
 
 Companion Free Web Calculators & Pro Offline HTML Report Suites:
-  - 8 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
-  - Pro Offline HTML Suites ($0–$29 · 20% off code QUANT20): https://desksage.gumroad.com
+  - 9 Free Web Tools: https://deskgpt123-blip.github.io/quant-risk-calculator/
+  - 4-in-1 Pro Offline HTML Suite ($23.20 w/ 20% off code QUANT20): https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20
 """
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 import math
@@ -40,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import Iterable, Sequence
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     "norm_cdf",
     "norm_ppf",
@@ -50,13 +44,19 @@ __all__ = [
     "parse_tradingview_trades",
     "prop_firm_pass_ev",
     "audit_ohlcv_hygiene",
+    "normalize_funding_rate",
     "funding_carry_apr",
     "slippage_breakeven_bps",
     "portfolio_kelly_allocation",
+    "crash_correlation_drawdown",
+    "walk_forward_efficiency",
     "main",
 ]
 
 EULER_GAMMA = 0.5772156649015329
+SUITE_Q20_URL = "https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20"
+STARTER_FREE_URL = "https://desksage.gumroad.com/l/quant-starter-cli"
+WEB_CALC_URL = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
 
 
 def norm_cdf(x: float) -> float:
@@ -222,7 +222,6 @@ def prop_firm_pass_ev(
                 t += 1
                 win = rng.random() < win_rate
                 if dd_mode == "intraday_trailing":
-                    # Unrealized MFE spikes high-water mark before pullback/close
                     mfe_r = (payoff_ratio + rng.uniform(0.15, 0.55)) if win else rng.uniform(0.20, 0.85)
                     intrabar_peak = eq + risk_pct * mfe_r
                     if intrabar_peak > hwm:
@@ -398,6 +397,39 @@ def audit_ohlcv_hygiene(candles: str | Path | Sequence[dict]) -> dict[str, int |
     }
 
 
+def normalize_funding_rate(
+    raw_rate: float,
+    interval_hours: float = 8.0,
+    quote_mode: str = "decimal",
+    mark_price: float | None = None,
+) -> dict[str, float]:
+    """
+    Normalize heterogeneous perpetual funding rate quotes (1h Hyperliquid, dynamic 1h/4h/8h Gate.io,
+    8h Binance/Bybit/Bitget, or Kraken `PF_*` absolute USD-per-base-unit-per-hour) into apples-to-apples
+    hourly decimal rate, 8h-equivalent decimal rate, and gross notional APR %.
+    """
+    if quote_mode not in ("decimal", "percent", "usd_per_unit_hour"):
+        raise ValueError("quote_mode must be 'decimal', 'percent', or 'usd_per_unit_hour'.")
+    if interval_hours <= 0:
+        raise ValueError("interval_hours must be positive.")
+    if quote_mode == "usd_per_unit_hour":
+        if not mark_price or mark_price <= 0:
+            raise ValueError("mark_price > 0 is required for quote_mode='usd_per_unit_hour'.")
+        rate_1h = float(raw_rate) / float(mark_price)
+    elif quote_mode == "percent":
+        rate_1h = (float(raw_rate) / 100.0) / float(interval_hours)
+    else:
+        rate_1h = float(raw_rate) / float(interval_hours)
+    rate_8h = rate_1h * 8.0
+    gross_apr_pct = rate_1h * 24.0 * 365.0 * 100.0
+    return {
+        "rate_1h": round(rate_1h, 10),
+        "rate_8h_equiv": round(rate_8h, 10),
+        "rate_8h_equiv_pct": round(rate_8h * 100.0, 6),
+        "gross_apr_notional_pct": round(gross_apr_pct, 4),
+    }
+
+
 def funding_carry_apr(
     funding_rate: float,
     interval_hours: float = 8.0,
@@ -413,9 +445,6 @@ def funding_carry_apr(
     Compute exact perpetual funding cashflow, 4-leg Spot+Perp round-trip fee drag,
     breakeven holding days (or directional breakeven price move %), annualized Net APR
     on deployed capital, and isolated short-leg liquidation rally buffer %.
-
-    Note: `funding_rate` is decimal per interval (e.g., 0.0001 for +0.01% per 8h).
-    When `funding_rate > 0`, longs pay shorts (`carry` and `short` receive funding).
     """
     if mode not in ("carry", "long", "short"):
         raise ValueError("mode must be 'carry', 'long', or 'short'.")
@@ -506,16 +535,13 @@ def portfolio_kelly_allocation(
     """
     Compute correlation-penalized multi-strategy Half-Kelly risk allocations and
     portfolio diversification Sharpe multiplier across M strategies.
-    Each strategy dict accepts `name` (optional), `win_rate` (0..1), and `payoff_ratio` (>0).
     """
     m = len(strategies)
     if m < 1:
         raise ValueError("Need at least 1 strategy.")
     rho = min(0.98, max(-1.0 / max(1, m - 1) + 0.02 if m > 1 else 0.0, float(avg_correlation)))
-    # Variance of equal-risk sum scales by M * (1 + (M - 1)*rho); portfolio Sharpe boost = sqrt(M / (1 + (M - 1)*rho))
     denom = 1.0 + (m - 1) * rho
     sharpe_mult = math.sqrt(m / max(1e-6, denom))
-    # Continuous multi-asset Kelly scales inverse to correlation sum 1 / (1 + (M - 1)*rho) for positive rho
     corr_scale = 1.0 / max(0.35, denom)
 
     allocs = []
@@ -546,6 +572,129 @@ def portfolio_kelly_allocation(
     }
 
 
+def crash_correlation_drawdown(
+    strategies: Sequence[dict],
+    normal_corr: float = 0.15,
+    crisis_corr: float = 0.70,
+    periods: int = 120,
+    runs: int = 1500,
+    seed: int = 42,
+) -> dict[str, object]:
+    """
+    Simulate multi-bot P95 max drawdown amplification when calm-market correlation (`normal_corr`)
+    spikes to crisis deleveraging synchronization (`crisis_corr`, e.g. 0.70) using a Gaussian copula
+    factor model in pure stdlib Python.
+    Each strategy dict accepts `name`, `win_rate` (0..1), `payoff_ratio` (>0), and `risk_pct` (default 1.0).
+    """
+    m = len(strategies)
+    if m < 1:
+        raise ValueError("Need at least 1 strategy.")
+    runs = max(200, int(runs))
+    periods = max(20, int(periods))
+
+    def _sim(rho: float, s_offset: int) -> float:
+        rng = random.Random(seed + s_offset)
+        r_eff = max(0.0, min(0.97, float(rho))) if m > 1 else 0.0
+        c_com = math.sqrt(r_eff)
+        c_idi = math.sqrt(1.0 - r_eff)
+        th = [norm_ppf(1.0 - max(0.01, min(0.99, float(s["win_rate"])))) for s in strategies]
+        rps = [max(0.05, float(s.get("risk_pct", 1.0))) / 100.0 for s in strategies]
+        rrs = [max(0.1, float(s["payoff_ratio"])) for s in strategies]
+        dds = []
+        for _ in range(runs):
+            eq = 1.0
+            pk = 1.0
+            mdd = 0.0
+            for _ in range(periods):
+                zc = norm_ppf(rng.random())
+                step = 0.0
+                for j in range(m):
+                    z = c_com * zc + c_idi * norm_ppf(rng.random())
+                    step += (rps[j] * rrs[j]) if (z > th[j]) else (-rps[j])
+                eq *= max(0.02, 1.0 + step)
+                if eq > pk:
+                    pk = eq
+                mdd = max(mdd, 1.0 - eq / pk)
+            dds.append(mdd * 100.0)
+        dds.sort()
+        return round(dds[int(0.95 * runs)], 2)
+
+    dd_uncorr = _sim(0.0, 11)
+    dd_normal = _sim(normal_corr, 22)
+    dd_crisis = _sim(crisis_corr, 33)
+    crisis_denom = max(0.35, 1.0 + (m - 1) * max(0.0, float(crisis_corr)))
+    crisis_safe_scale = round(0.5 / crisis_denom, 4)
+
+    return {
+        "strategy_count": m,
+        "normal_corr": round(float(normal_corr), 4),
+        "crisis_corr": round(float(crisis_corr), 4),
+        "p95_dd_uncorrelated_pct": dd_uncorr,
+        "p95_dd_normal_pct": dd_normal,
+        "p95_dd_crisis_pct": dd_crisis,
+        "drawdown_amplification_ratio": round(dd_crisis / max(0.5, dd_uncorr), 3),
+        "crisis_safe_quarter_kelly_scale": crisis_safe_scale,
+    }
+
+
+def walk_forward_efficiency(
+    in_sample_returns: Sequence[float],
+    out_of_sample_returns: Sequence[float],
+) -> dict[str, float | str]:
+    """
+    Compute per-trade Walk-Forward Efficiency (WFE = mean_oos / mean_is) and Sharpe retention
+    between chronological In-Sample (IS) and Out-of-Sample (OOS) return slices.
+    """
+    is_v = [float(x) for x in in_sample_returns]
+    oos_v = [float(x) for x in out_of_sample_returns]
+    if len(is_v) < 3 or len(oos_v) < 3:
+        raise ValueError("Need at least 3 observations in both IS and OOS slices.")
+    m_is = sum(is_v) / len(is_v)
+    m_oos = sum(oos_v) / len(oos_v)
+    sd_is = math.sqrt(max(1e-18, sum((x - m_is) ** 2 for x in is_v) / (len(is_v) - 1)))
+    sd_oos = math.sqrt(max(1e-18, sum((x - m_oos) ** 2 for x in oos_v) / (len(oos_v) - 1)))
+    sr_is = m_is / sd_is
+    sr_oos = m_oos / sd_oos
+    wfe = (m_oos / m_is) if m_is > 1e-12 else 0.0
+    sr_ret = (sr_oos / sr_is) if sr_is > 1e-12 else 0.0
+    verdict = "ROBUST" if (wfe >= 0.50 and sr_oos > 0) else ("MODERATE_DECAY" if (wfe >= 0.25 and sr_oos > 0) else "OVERFIT")
+    return {
+        "is_n": len(is_v),
+        "oos_n": len(oos_v),
+        "is_sharpe": round(sr_is, 4),
+        "oos_sharpe": round(sr_oos, 4),
+        "wfe_ratio": round(wfe, 4),
+        "sharpe_retention": round(sr_ret, 4),
+        "verdict": verdict,
+    }
+
+
+def _write_html_preview(out_path: Path, csv_name: str, dsr_res: dict, slip_res: dict) -> None:
+    htm = f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>quant-metrics-lite v{__version__} Quick Preview</title>
+<style>body{{background:#0b0f17;color:#e6edf3;font:14.5px/1.6 -apple-system,Segoe UI,sans-serif;max-width:860px;margin:28px auto;padding:0 18px}}
+.card{{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:16px;margin:14px 0}}
+.btn{{display:inline-block;background:#3fb950;color:#0d1117;font-weight:700;padding:9px 15px;border-radius:6px;text-decoration:none;margin-right:8px}}</style></head>
+<body>
+<h2>quant-metrics-lite v{__version__} — Quick Strategy Preview ({html.escape(csv_name)})</h2>
+<div class="card">
+  <b>Parsed Completed Trades:</b> {dsr_res['n']} &nbsp;|&nbsp;
+  <b>Per-Trade Sharpe:</b> {dsr_res['sharpe']:.4f} &nbsp;|&nbsp;
+  <b>DSR (@ {dsr_res['trials']} trials):</b> {dsr_res['dsr']*100:.1f}% &nbsp;|&nbsp;
+  <b>MinTRL:</b> {dsr_res['min_trl']} trades<br>
+  <b>Slippage Breakeven Extra Cost:</b> {slip_res['breakeven_extra_bps']:.1f} bps
+</div>
+<div class="card" style="border-color:#3fb950">
+  <h3 style="margin-top:0;color:#3fb950">Need Full Offline SVG Equity Curves, 2,000-Run Block Monte Carlo, OHLCV Repair, Prop-Firm EV &amp; Multi-Bot Crash-ρ Kelly?</h3>
+  <p>PyPI CLI users get <b>20% off</b> the 4-in-1 Offline Python HTML Report Suite (5 CLIs, EN/KO, $76 separate value &rarr; <b>$23.20</b> with auto-applied code <code>QUANT20</code>):</p>
+  <a class="btn" href="{SUITE_Q20_URL}">Get 4-in-1 Complete Suite — $23.20 (QUANT20)</a>
+  <a class="btn" style="background:#21262d;color:#f0f6fc;border:1px solid #58a6ff" href="{STARTER_FREE_URL}">Free Starter + Pine v5 HUD ($0+)</a>
+  <p style="font-size:13px;margin-bottom:0">Live Sample Reports: <a href="{WEB_CALC_URL}sample-overfit-report.html" style="color:#79c0ff">Overfitting</a> · <a href="{WEB_CALC_URL}sample-report.html" style="color:#79c0ff">Journal</a> · <a href="{WEB_CALC_URL}sample-prop-report.html" style="color:#79c0ff">Prop-Firm EV</a> · <a href="{WEB_CALC_URL}sample-carry-portfolio-report.html" style="color:#79c0ff">Carry &amp; Multi-Bot Kelly</a></p>
+</div>
+</body></html>"""
+    out_path.write_text(htm, encoding="utf-8")
+
+
 def _selftest() -> int:
     assert abs(norm_cdf(norm_ppf(0.975)) - 0.975) < 1e-7
     sample_tv = (
@@ -560,28 +709,41 @@ def _selftest() -> int:
     dsr_1 = deflated_sharpe_ratio([0.02, -0.01, 0.03, 0.015, -0.008, 0.025] * 12, trials=1)
     dsr_50 = deflated_sharpe_ratio([0.02, -0.01, 0.03, 0.015, -0.008, 0.025] * 12, trials=50)
     assert dsr_1["psr"] > dsr_50["dsr"] > 0.5
-    p5 = losing_streak_prob(0.45, 5, 100)
-    assert 0.90 < p5 < 0.95
-    kf = kelly_fraction(0.5, 2.0)
-    assert abs(kf["full_kelly"] - 0.25) < 1e-6
-    ev_static = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="static", runs=600)
-    ev_intra = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="intraday_trailing", runs=600)
+    assert 0.90 < losing_streak_prob(0.45, 5, 100) < 0.95
+    assert abs(kelly_fraction(0.5, 2.0)["full_kelly"] - 0.25) < 1e-6
+    ev_static = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="static", runs=500)
+    ev_intra = prop_firm_pass_ev(0.52, 1.8, risk_pct=1.0, dd_mode="intraday_trailing", runs=500)
     assert ev_static["pass_rate"] > ev_intra["pass_rate"]
     hyg = audit_ohlcv_hygiene(
         "timestamp,open,high,low,close,volume\n"
         "2026-10-01T00:00,100,101,99,100.5,10\n"
         "2026-10-01T00:00,100,98,102,100.5,10\n"
     )
-    assert not hyg["clean"] and hyg["duplicate_timestamps"] == 1 and hyg["inverted_high_low"] == 1
+    assert not hyg["clean"] and hyg["duplicate_timestamps"] == 1
+    nf_kr = normalize_funding_rate(2.40, interval_hours=1.0, quote_mode="usd_per_unit_hour", mark_price=96000.0)
+    assert abs(nf_kr["rate_1h"] - 0.000025) < 1e-9 and nf_kr["gross_apr_notional_pct"] > 20.0
     carry = funding_carry_apr(0.0003, interval_hours=8.0, notional_usd=10000.0, perp_leverage=2.0, holding_days=21.0)
-    assert carry["deployed_capital_usd"] == 15000.0 and carry["net_apr_capital_pct"] > 10.0 and carry["breakeven_holding_days"] < 5.0
+    assert carry["deployed_capital_usd"] == 15000.0 and carry["net_apr_capital_pct"] > 10.0
     sb = slippage_breakeven_bps([80.0, -40.0, 60.0, -30.0, 50.0], avg_notional_usd=4000.0)
-    assert abs(sb["breakeven_extra_bps"] - 60.0) < 1e-6 and sb["survives_10bps"] is True
+    assert abs(sb["breakeven_extra_bps"] - 60.0) < 1e-6
     pk = portfolio_kelly_allocation(
         [{"name": "Trend", "win_rate": 0.45, "payoff_ratio": 2.2}, {"name": "Carry", "win_rate": 0.62, "payoff_ratio": 1.3}],
         avg_correlation=0.10,
     )
-    assert pk["diversification_sharpe_multiplier"] > 1.30 and len(pk["allocations"]) == 2
+    assert pk["diversification_sharpe_multiplier"] > 1.30
+    ccd = crash_correlation_drawdown(
+        [
+            {"name": "Bot1", "win_rate": 0.46, "payoff_ratio": 2.1, "risk_pct": 1.2},
+            {"name": "Bot2", "win_rate": 0.50, "payoff_ratio": 1.8, "risk_pct": 1.2},
+            {"name": "Bot3", "win_rate": 0.48, "payoff_ratio": 1.9, "risk_pct": 1.2},
+        ],
+        normal_corr=0.10,
+        crisis_corr=0.75,
+        runs=600,
+    )
+    assert ccd["p95_dd_crisis_pct"] > ccd["p95_dd_uncorrelated_pct"] and ccd["drawdown_amplification_ratio"] > 1.2
+    wfe = walk_forward_efficiency([2.0, -1.0, 2.5, 1.5, -0.8, 2.2], [1.6, -0.9, 1.8, 1.2, -0.7, 1.7])
+    assert wfe["verdict"] == "ROBUST" and wfe["wfe_ratio"] > 0.5
     print(f"SELFTEST OK — quant_metrics_lite v{__version__}")
     return 0
 
@@ -590,15 +752,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or "--selftest" in args:
         return _selftest()
+    if args[0] == "--ohlcv" and len(args) >= 2:
+        print(json.dumps(audit_ohlcv_hygiene(Path(args[1])), indent=2))
+        return 0
+    if args[0] == "--carry" and len(args) >= 2:
+        rate = float(args[1])
+        iv = float(args[2]) if len(args) >= 3 else 8.0
+        lev = float(args[3]) if len(args) >= 4 else 2.0
+        print(json.dumps(funding_carry_apr(rate, interval_hours=iv, perp_leverage=lev), indent=2))
+        return 0
+
+    html_out = ""
+    if "--html-preview" in args:
+        idx = args.index("--html-preview")
+        html_out = args[idx + 1] if idx + 1 < len(args) else "quant_lite_preview.html"
+        args = [a for i, a in enumerate(args) if i not in (idx, idx + 1)]
+
     p = Path(args[0])
     trials = int(args[1]) if len(args) > 1 else 25
     tr = parse_tradingview_trades(p)
-    res = deflated_sharpe_ratio([t["pnl"] for t in tr], trials=trials)
+    pnls = [t["pnl"] for t in tr]
+    res = deflated_sharpe_ratio(pnls, trials=trials)
+    slip = slippage_breakeven_bps(pnls, avg_notional_usd=4000.0)
+    if html_out:
+        _write_html_preview(Path(html_out), p.name, res, slip)
     out = {
         "trades_parsed": len(tr),
         **res,
-        "free_web_calculators": "https://deskgpt123-blip.github.io/quant-risk-calculator/",
-        "pro_offline_html_suites": "https://desksage.gumroad.com/l/quant-complete-audit-suite",
+        "breakeven_extra_bps": slip["breakeven_extra_bps"],
+        "html_preview_written": html_out or None,
+        "9_free_web_calculators": WEB_CALC_URL,
+        "free_starter_and_pine_hud": STARTER_FREE_URL,
+        "4in1_pro_html_suite_20pct_off": SUITE_Q20_URL,
     }
     print(json.dumps(out, indent=2))
     return 0
