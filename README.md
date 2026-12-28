@@ -1,4 +1,4 @@
-# `quant-metrics-lite` (v0.4.0) — Zero-Dependency Deflated Sharpe (DSR), Multi-Bot Crash-Correlation Kelly, Funding Carry APR, Prop-Firm EV & TradingView CSV Parser
+# `quant-metrics-lite` (v0.4.1) — Zero-Dependency Deflated Sharpe (DSR), Multi-Bot Crash-Correlation Kelly, Funding Carry APR, Prop-Firm EV & TradingView CSV Parser
 
 [![PyPI version](https://img.shields.io/pypi/v/quant-metrics-lite.svg)](https://pypi.org/project/quant-metrics-lite/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/deskgpt123-blip/quant-metrics-lite/blob/main/LICENSE)
@@ -80,5 +80,13 @@ Upgrade to complete offline HTML report generators (EN/KO, zero `pip install`, U
   2. **[QuantTrade Audit Kit v1.1 ($15.20 w/ `QUANT20`)](https://desksage.gumroad.com/l/quanttrade-audit-kit/QUANT20)** ([Sample HTML](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-report.html))
   3. **[PropFirm Guard Kit v1.0 ($15.20 w/ `QUANT20`)](https://desksage.gumroad.com/l/prop-firm-challenge-kit/QUANT20)** ([Sample HTML](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-prop-report.html))
   4. **[Crypto Carry & Multi-Bot Portfolio Guard Kit v1.0 ($15.20 w/ `QUANT20`)](https://desksage.gumroad.com/l/crypto-carry-portfolio-kit/QUANT20)** ([Sample HTML](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-carry-portfolio-report.html))
+
+---
+
+## Need Hands-Off Execution or Custom Quant Engineering? (`/hire/` Async Contract Desk)
+Don't want to wire up custom pipelines or debug Pine Script v5 look-ahead bias yourself? Commission our **100% Asynchronous Quantitative Contract Desk** (zero calls/meetings, fixed-price turnkey ZIP delivery):
+- **[Done-For-You Strategy, Backtest & Prop-Firm Risk Audit ($49 USD · 24h Async)](https://desksage.gumroad.com/l/dfy-strategy-risk-audit)** — Submit your TradingView / MT4 / MT5 / Exchange CSV or Gist link + target prop-firm rules; receive a cleansed dataset, DSR & `+0..+40 bps` slippage audit, 2,000-run block Monte Carlo, EV-optimal prop risk `%`, and bespoke HTML+JSON package ([View Full Sample $49 Deliverable HTML](https://deskgpt123-blip.github.io/quant-risk-calculator/sample-dfy-audit-deliverable.html)).
+- **[Custom Pine Script v5 / Python Backtester & Data Automation Build ($99 USD · 24–48h Async)](https://desksage.gumroad.com/l/custom-quant-python-build)** — Zero-lookahead Pine v5 <-> Python conversion, custom event-driven backtester + HTML tearsheet, or public market/funding/OHLCV data cleaner with `--selftest` verification.
+- **[Free Pre-Order Feasibility Review & Mini Sample Quote ($0)](https://github.com/deskgpt123-blip/quant-metrics-lite/issues/new?template=custom_work_request.yml)** · **[Contract Desk Overview (`/hire/`)](https://deskgpt123-blip.github.io/quant-risk-calculator/hire/)**
 
 Educational quantitative analytics only — not financial advice.

@@ -1,0 +1,49 @@
+name: "Async Custom Quant Build / Done-For-You Audit Quote Request"
+description: "Request a free async feasibility check & mini sample preview for a $49 Done-For-You Strategy Audit or $99 Custom Pine v5 / Python Backtester / Data Automation build."
+title: "[Contract Request] "
+labels: ["contract-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### DeskSage Asynchronous Quantitative Contract Desk (`0` Meetings · Fixed-Price Turnkey Delivery)
+        Need hands-off execution beyond `quant-metrics-lite`? Submit your spec below for a **Free Async Feasibility Review & Mini Sample Preview**, or order directly:
+        - **$49 Done-For-You Strategy, Backtest & Prop-Firm Risk Audit (24h Async):** https://desksage.gumroad.com/l/dfy-strategy-risk-audit
+        - **$99 Custom Pine Script v5 / Python Backtester & Data Automation Build (24–48h Async):** https://desksage.gumroad.com/l/custom-quant-python-build
+        - **Contract Desk Overview & Sample Deliverable:** https://deskgpt123-blip.github.io/quant-risk-calculator/hire/
+        *(Security note: Never paste API keys or private credentials — share public/unlisted Gist or anonymized CSV links only.)*
+  - type: dropdown
+    id: service_tier
+    attributes:
+      label: "Service Tier"
+      options:
+        - "$49 Done-For-You Strategy, Backtest & Prop-Firm Risk Audit (24h Async)"
+        - "$99 Custom Pine Script v5 <-> Python Strategy Conversion / Backtester"
+        - "$99 Custom Public Market / Funding / OHLCV Data Cleansing Pipeline"
+        - "Free Pre-Order Feasibility & Scope Quote (Unsure which tier fits)"
+        - "Paid Gumroad Order Follow-Up (Attach Order Receipt ID below)"
+    validations:
+      required: true
+  - type: input
+    id: market_and_prop
+    attributes:
+      label: "Target Asset Class / Prop-Firm Drawdown Rule / Account Equity"
+      placeholder: "e.g., Topstep 50K EOD Trailing · ETHUSDT & ES 5m · ~30 trials tested"
+    validations:
+      required: true
+  - type: textarea
+    id: spec_details
+    attributes:
+      label: "Strategy / Data Specification"
+      placeholder: |
+        - Sample CSV / Pine v5 Gist URL: https://gist.github.com/...
+        - Desired output: Bespoke HTML+JSON risk audit or custom Python backtester CLI (--selftest verified)
+    validations:
+      required: true
+  - type: input
+    id: order_or_contact
+    attributes:
+      label: "Existing Gumroad Order ID (if already purchased) or Delivery Preference"
+      placeholder: "Optional: Gumroad Receipt ID or preferred GitHub handle"
+    validations:
+      required: false

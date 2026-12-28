@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 from typing import Iterable, Sequence
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 __all__ = [
     "norm_cdf",
     "norm_ppf",
@@ -57,6 +57,7 @@ EULER_GAMMA = 0.5772156649015329
 SUITE_Q20_URL = "https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20"
 STARTER_FREE_URL = "https://desksage.gumroad.com/l/quant-starter-cli"
 WEB_CALC_URL = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+HIRE_DESK_URL = "https://deskgpt123-blip.github.io/quant-risk-calculator/hire/"
 
 
 def norm_cdf(x: float) -> float:
@@ -688,6 +689,7 @@ def _write_html_preview(out_path: Path, csv_name: str, dsr_res: dict, slip_res: 
   <h3 style="margin-top:0;color:#3fb950">Need Full Offline SVG Equity Curves, 2,000-Run Block Monte Carlo, OHLCV Repair, Prop-Firm EV &amp; Multi-Bot Crash-ρ Kelly?</h3>
   <p>PyPI CLI users get <b>20% off</b> the 4-in-1 Offline Python HTML Report Suite (5 CLIs, EN/KO, $76 separate value &rarr; <b>$23.20</b> with auto-applied code <code>QUANT20</code>):</p>
   <a class="btn" href="{SUITE_Q20_URL}">Get 4-in-1 Complete Suite — $23.20 (QUANT20)</a>
+  <a class="btn" style="background:#58a6ff;color:#0d1117" href="{HIRE_DESK_URL}">24h Done-For-You Audit ($49) / Custom Build ($99)</a>
   <a class="btn" style="background:#21262d;color:#f0f6fc;border:1px solid #58a6ff" href="{STARTER_FREE_URL}">Free Starter + Pine v5 HUD ($0+)</a>
   <p style="font-size:13px;margin-bottom:0">Live Sample Reports: <a href="{WEB_CALC_URL}sample-overfit-report.html" style="color:#79c0ff">Overfitting</a> · <a href="{WEB_CALC_URL}sample-report.html" style="color:#79c0ff">Journal</a> · <a href="{WEB_CALC_URL}sample-prop-report.html" style="color:#79c0ff">Prop-Firm EV</a> · <a href="{WEB_CALC_URL}sample-carry-portfolio-report.html" style="color:#79c0ff">Carry &amp; Multi-Bot Kelly</a></p>
 </div>
@@ -782,6 +784,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "breakeven_extra_bps": slip["breakeven_extra_bps"],
         "html_preview_written": html_out or None,
         "9_free_web_calculators": WEB_CALC_URL,
+        "async_contract_desk_49_audit_99_build": HIRE_DESK_URL,
         "free_starter_and_pine_hud": STARTER_FREE_URL,
         "4in1_pro_html_suite_20pct_off": SUITE_Q20_URL,
     }

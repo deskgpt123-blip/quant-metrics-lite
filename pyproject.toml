@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quant-metrics-lite"
-version = "0.4.0"
+version = "0.4.1"
 description = "Zero-dependency TradingView CSV parser, Deflated Sharpe (DSR), Multi-Bot Crash-Correlation Kelly, Crypto Funding Carry APR, Walk-Forward Efficiency & OHLCV hygiene in pure Python stdlib."
 readme = "README.md"
 license = {text = "MIT"}
@@ -17,6 +17,7 @@ quant-metrics-lite = "quant_metrics_lite:main"
 
 [project.urls]
 Homepage = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
+"Hire / $49 Done-For-You Audit" = "https://deskgpt123-blip.github.io/quant-risk-calculator/hire/"
 "9 Free Quant Calculators" = "https://deskgpt123-blip.github.io/quant-risk-calculator/"
 "CSV Browser Auditor" = "https://deskgpt123-blip.github.io/quant-risk-calculator/csv-audit-guide/"
 "4-in-1 Pro Suites (20% Off)" = "https://desksage.gumroad.com/l/quant-complete-audit-suite/QUANT20"
